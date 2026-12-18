@@ -29,22 +29,36 @@ jobs:
             curl -fsSL -L "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task" -o "$MODEL_FILE" || true
           fi
 
-      - name: Fix app/build.gradle.kts receiver shadowing
+      - name: Fix app/build.gradle.kts and Kotlin imports
         run: |
           python3 - << 'EOF'
           from pathlib import Path
           import re
 
+          # 1. Fix URI in app/build.gradle.kts
           gradle_path = Path("_extracted/AirTouchGestureControl/app/build.gradle.kts")
-          text = gradle_path.read_text(encoding="utf-8")
+          g_text = gradle_path.read_text(encoding="utf-8")
 
-          if "import java.net.URI" not in text:
-              text = "import java.net.URI\n" + text
+          if "import java.net.URI" not in g_text:
+              g_text = "import java.net.URI\n" + g_text
 
-          text = re.sub(r'java\.net\.URI\(([^)]+)\)\.toURL\(\)', r'URI(\1).toURL()', text)
-          text = re.sub(r'java\.net\.URL\(([^)]+)\)', r'URI(\1).toURL()', text)
+          g_text = re.sub(r'java\.net\.URI\(([^)]+)\)\.toURL\(\)', r'URI(\1).toURL()', g_text)
+          g_text = re.sub(r'java\.net\.URL\(([^)]+)\)', r'URI(\1).toURL()', g_text)
+          gradle_path.write_text(g_text, encoding="utf-8")
 
-          gradle_path.write_text(text, encoding="utf-8")
+          # 2. Fix missing rememberSaveable import in MainActivity.kt
+          main_act = Path("_extracted/AirTouchGestureControl/app/src/main/java/com/airtouch/gesture/MainActivity.kt")
+          m_text = main_act.read_text(encoding="utf-8")
+
+          if "import androidx.compose.runtime.saveable.rememberSaveable" not in m_text:
+              m_text = re.sub(
+                  r'^(package\s+[^\n]+\n)',
+                  r'\1import androidx.compose.runtime.saveable.rememberSaveable\n',
+                  m_text,
+                  count=1,
+                  flags=re.MULTILINE,
+              )
+          main_act.write_text(m_text, encoding="utf-8")
           EOF
 
       - name: Set app name to Itachi Gaming Gestures

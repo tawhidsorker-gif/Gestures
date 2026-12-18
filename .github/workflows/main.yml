@@ -100,10 +100,17 @@ jobs:
       - name: Build Debug APK
         working-directory: _extracted/AirTouchGestureControl
         run: |
+          set -o pipefail
           if [ -f gradlew ]; then
-            ./gradlew assembleDebug --stacktrace
+            ./gradlew assembleDebug --console=plain 2>&1 | tee build.log
           else
-            gradle assembleDebug --no-daemon --stacktrace
+            gradle assembleDebug --no-daemon --console=plain 2>&1 | tee build.log
+          fi
+          STATUS=${PIPESTATUS[0]}
+          if [ $STATUS -ne 0 ]; then
+            echo "=== ROOT CAUSES ==="
+            grep -nE "FAILURE:|Caused by:|> Task |e: |error:|Could not |Plugin .* was not found|SDK location not found" build.log | tail -n 40 || true
+            exit $STATUS
           fi
 
       - name: Upload APK Artifact

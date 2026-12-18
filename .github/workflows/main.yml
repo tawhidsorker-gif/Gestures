@@ -21,7 +21,15 @@ jobs:
       - name: Extract AirTouchGestureControl.zip
         run: unzip -q -o AirTouchGestureControl.zip -d _extracted
 
-      - name: Fix app/build.gradle.kts URL/URI issue
+      - name: Prepare MediaPipe hand_landmarker.task asset
+        run: |
+          mkdir -p _extracted/AirTouchGestureControl/app/src/main/assets
+          MODEL_FILE="_extracted/AirTouchGestureControl/app/src/main/assets/hand_landmarker.task"
+          if [ ! -s "$MODEL_FILE" ]; then
+            curl -fsSL -L "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task" -o "$MODEL_FILE" || true
+          fi
+
+      - name: Fix app/build.gradle.kts receiver shadowing
         run: |
           python3 - << 'EOF'
           from pathlib import Path
@@ -30,18 +38,11 @@ jobs:
           gradle_path = Path("_extracted/AirTouchGestureControl/app/build.gradle.kts")
           text = gradle_path.read_text(encoding="utf-8")
 
-          # Replace java.net.URL(...) with java.net.URI(...).toURL()
-          text = re.sub(
-              r'java\.net\.URL\(([^)]+)\)',
-              r'java.net.URI(\1).toURL()',
-              text,
-          )
+          if "import java.net.URI" not in text:
+              text = "import java.net.URI\n" + text
 
-          # Fix ambiguous .use { i -> ... .use { o -> ... } } inference if present
-          text = text.replace(
-              ".openStream().use { i -> modelFile.outputStream().use { o -> i.copyTo(o) } }",
-              ".openStream().use<java.io.InputStream, Unit> { i -> modelFile.outputStream().use<java.io.OutputStream, Unit> { o -> i.copyTo(o) } }",
-          )
+          text = re.sub(r'java\.net\.URI\(([^)]+)\)\.toURL\(\)', r'URI(\1).toURL()', text)
+          text = re.sub(r'java\.net\.URL\(([^)]+)\)', r'URI(\1).toURL()', text)
 
           gradle_path.write_text(text, encoding="utf-8")
           EOF

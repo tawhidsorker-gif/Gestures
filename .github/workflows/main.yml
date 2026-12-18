@@ -21,6 +21,31 @@ jobs:
       - name: Extract AirTouchGestureControl.zip
         run: unzip -q -o AirTouchGestureControl.zip -d _extracted
 
+      - name: Fix app/build.gradle.kts URL/URI issue
+        run: |
+          python3 - << 'EOF'
+          from pathlib import Path
+          import re
+
+          gradle_path = Path("_extracted/AirTouchGestureControl/app/build.gradle.kts")
+          text = gradle_path.read_text(encoding="utf-8")
+
+          # Replace java.net.URL(...) with java.net.URI(...).toURL()
+          text = re.sub(
+              r'java\.net\.URL\(([^)]+)\)',
+              r'java.net.URI(\1).toURL()',
+              text,
+          )
+
+          # Fix ambiguous .use { i -> ... .use { o -> ... } } inference if present
+          text = text.replace(
+              ".openStream().use { i -> modelFile.outputStream().use { o -> i.copyTo(o) } }",
+              ".openStream().use<java.io.InputStream, Unit> { i -> modelFile.outputStream().use<java.io.OutputStream, Unit> { o -> i.copyTo(o) } }",
+          )
+
+          gradle_path.write_text(text, encoding="utf-8")
+          EOF
+
       - name: Set app name to Itachi Gaming Gestures
         run: |
           python3 - << 'EOF'
